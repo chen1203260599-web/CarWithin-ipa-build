@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13   # Intel 版 runner，若给了 Apple Silicon 配置再改回 macos-14
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       SCHEME: TDSCarKit

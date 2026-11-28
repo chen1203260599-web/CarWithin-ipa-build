@@ -1,0 +1,12 @@
+name: mac probe
+on: [workflow_dispatch, push]
+jobs:
+  m14:
+    runs-on: macos-14
+    steps: [{run: "sw_vers"}]
+  m15:
+    runs-on: macos-15
+    steps: [{run: "sw_vers"}]
+  mlatest:
+    runs-on: macos-latest
+    steps: [{run: "sw_vers"}]

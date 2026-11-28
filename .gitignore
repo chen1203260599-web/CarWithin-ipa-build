@@ -1,0 +1,6 @@
+build/
+out/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+App/BundledIdentity/

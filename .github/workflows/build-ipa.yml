@@ -1,0 +1,61 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-13   # Intel 版 runner，若给了 Apple Silicon 配置再改回 macos-14
+    timeout-minutes: 40
+    env:
+      SCHEME: TDSCarKit
+      BUNDLE_ID: com.hanlinzhou.CarWithinPanda   # 与已安装的 1.0.9 保持一致，覆盖安装才能沿用 Keychain 里的 AirPlay 身份
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: xcodebuild -version && swift --version
+
+      - name: Check bundled MFi identity (optional)
+        run: |
+          set -euo pipefail
+          if ls App/BundledIdentity/* >/dev/null 2>&1; then
+            echo "已提供内置 MFi 身份：$(ls App/BundledIdentity | tr '\n' ' ')"
+          else
+            echo "未提供 MFi 身份，构建产物需在打包后补入 certificate.p7b / leaf.cer / private.x963"
+          fi
+
+      - name: Regenerate Xcode project
+        run: python3 Tools/generate_project.py
+
+      - name: Build (unsigned arm64 Release)
+        run: |
+          set -euo pipefail
+          xcodebuild -project TDSCarKit.xcodeproj -scheme "$SCHEME" \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ci \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP=$(find build/ci/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n1)
+          test -n "$APP" || { echo "未找到 .app"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry CarWithin-unsigned.ipa Payload
+          ls -lh CarWithin-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-unsigned-ipa
+          path: out/CarWithin-unsigned.ipa
+          if-no-files-found: error
